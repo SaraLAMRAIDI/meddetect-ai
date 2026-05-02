@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Data (trop lourde)
+data/dataset_processed.csv
+data/labels.pkl
+
+# Models (trop lourds pour GitHub)
+models/disease_model.pkl
+models/cnn_model.pt
+
+# Node
+frontend/meddetect/node_modules/
+frontend/meddetect/build/
+
+# Env
+.env
+*.env
+
+# VS Code
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
