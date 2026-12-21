@@ -16,7 +16,10 @@ import jwt
 import re
 import sys
 import os
+from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
+
+load_dotenv()
 from database import SessionLocal, Prediction, User, create_tables, is_valid_email
 from pdf_generator import generate_report
 
@@ -32,14 +35,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-SECRET_KEY = "meddetect_secret_key_2024_yasmine_derm"
+SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-dotenv")
 ALGORITHM = "HS256"
 security = HTTPBearer(auto_error=False)
 
+# ── Chemins projet (indépendants du dossier de lancement) ──
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+MODELS_DIR = os.path.join(PROJECT_ROOT, 'models')
+
 # ── Chargement modèle ─────────────────────────────────────
-model = joblib.load('../models/disease_model.pkl')
-features_list = joblib.load('../models/features_list.pkl')
-etl_metadata = joblib.load('../models/etl_metadata.pkl')
+model = joblib.load(os.path.join(MODELS_DIR, 'disease_model.pkl'))
+features_list = joblib.load(os.path.join(MODELS_DIR, 'features_list.pkl'))
+etl_metadata = joblib.load(os.path.join(MODELS_DIR, 'etl_metadata.pkl'))
 symptom_cols = etl_metadata['symptom_cols']
 
 # ── Chargement CNN ────────────────────────────────────────
@@ -54,7 +62,7 @@ try:
     import torch
     import torch.nn as nn
 
-    cnn_classes_list = joblib.load('../models/cnn_classes.pkl')
+    cnn_classes_list = joblib.load(os.path.join(MODELS_DIR, 'cnn_classes.pkl'))
 
     cnn_model_instance = tv_models.resnet18(pretrained=False)
     cnn_model_instance.fc = nn.Sequential(
@@ -64,7 +72,7 @@ try:
         nn.Linear(256, len(cnn_classes_list))
     )
     cnn_model_instance.load_state_dict(
-        torch.load('../models/cnn_model.pt', map_location='cpu')
+        torch.load(os.path.join(MODELS_DIR, 'cnn_model.pt'), map_location='cpu')
     )
     cnn_model_instance.eval()
     cnn_transform = transforms.Compose([

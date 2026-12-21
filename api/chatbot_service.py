@@ -1,10 +1,13 @@
 # chatbot_service.py
 import json
+import os
 import pandas as pd
 from datetime import datetime
 
-# Charger le dataset pour avoir les infos maladies
-df = pd.read_csv("data/dermatology_dataset_50_diseases_PERFECT.csv")
+# Charger le dataset pour avoir les infos maladies (chemin résolu depuis la racine du projet)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+df = pd.read_csv(os.path.join(PROJECT_ROOT, "data", "dermatology_dataset_50_diseases_PERFECT.csv"))
 
 class ChatbotMedical:
     def __init__(self):

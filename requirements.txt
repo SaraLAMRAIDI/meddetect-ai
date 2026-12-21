@@ -1,0 +1,23 @@
+# --- Backend API ---
+fastapi
+uvicorn
+sqlalchemy
+mysql-connector-python
+pyjwt
+python-multipart
+python-dotenv
+
+# --- Données / Machine Learning (Random Forest) ---
+joblib
+numpy
+pandas
+scikit-learn
+
+# --- Génération PDF ---
+reportlab
+
+# --- CNN (analyse d'images) — optionnel, lourd ---
+# Si non installés, l'API bascule automatiquement en mode simulation pour /predict_image
+torch
+torchvision
+pillow

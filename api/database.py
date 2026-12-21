@@ -3,8 +3,16 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime
 import re
+import os
+from dotenv import load_dotenv
 
-DATABASE_URL = "mysql+mysqlconnector://root:yasmine_eddous_2004@localhost/meddetect"
+load_dotenv()
+
+# Les identifiants sont lus depuis le fichier .env (non versionné)
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "mysql+mysqlconnector://root:password@localhost/meddetect"
+)
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine)
