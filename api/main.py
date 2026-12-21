@@ -1,3 +1,5 @@
+from chatbot_service import chatbot as chatbot_service
+
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -508,3 +510,44 @@ if __name__ == "__main__":
     create_tables()
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)
+    
+@app.post("/chatbot")
+async def chat_with_bot(request: dict):
+    """
+    Chatbot médical IA
+    Reçoit un message texte et retourne une réponse contextuelle
+    """
+    message = request.get("message", "")
+    user_id = request.get("user_id", "anonymous")
+    
+    if not message:
+        raise HTTPException(status_code=400, detail="Message requis")
+    
+    # Générer la réponse
+    response = chatbot_service.generate_response(message)
+    
+    # Option : sauvegarder en base de données
+    # db.save_conversation(user_id, message, response)
+    
+    return {
+        "response": response,
+        "timestamp": datetime.now().isoformat(),
+        "user_id": user_id
+    }
+
+@app.get("/chatbot/history")
+async def get_chat_history(limit: int = 20):
+    """
+    Récupère l'historique des conversations
+    """
+    return {
+        "conversations": chatbot_service.conversations[-limit:]
+    }
+
+@app.delete("/chatbot/history")
+async def clear_chat_history():
+    """
+    Efface l'historique
+    """
+    chatbot_service.conversations = []
+    return {"message": "Historique effacé"}
