@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import RiskRing from '../components/RiskRing'
@@ -5,9 +6,46 @@ import axios from 'axios'
 
 const API = 'http://localhost:8000'
 
+// Libellés lisibles pour les features du modèle
+const FEATURE_LABELS = {
+  Itching: 'Démangeaison', Redness: 'Rougeur', Rash: 'Éruption cutanée',
+  Pain: 'Douleur', Scaling: 'Desquamation', Pus: 'Pus / Suppuration',
+  Fever: 'Fièvre', Dry_Skin: 'Peau sèche', Swelling: 'Gonflement',
+  Blisters: 'Cloques / Vésicules', Burning: 'Sensation de brûlure',
+  Hair_Loss: 'Chute de cheveux', Pigment_Change: 'Changement de pigmentation',
+  Nail_Change: 'Changement des ongles',
+  Age: 'Âge', Gender_enc: 'Sexe', Skin_Type_enc: 'Type de peau',
+  Severity_enc: 'Sévérité', Body_Area_enc: 'Zone du corps',
+  Duration_Days: 'Durée (jours)', Family_History_enc: 'Antécédents familiaux',
+  symptom_sum: 'Nombre de symptômes', risk_score: 'Score de risque',
+  symptom_intensity: 'Intensité des symptômes', age_risk: 'Risque lié à l\'âge',
+  severity_duration: 'Sévérité × durée', body_risk: 'Zone × symptômes'
+}
+
 export default function Resultat() {
   const { result, setResult } = useApp()
   const navigate = useNavigate()
+
+  const [explanation, setExplanation] = useState([])
+  const [shapMethod, setShapMethod] = useState('')
+  const [explaining, setExplaining] = useState(false)
+
+  // Interprétation SHAP de la prédiction (si la requête d'origine est connue)
+  useEffect(() => {
+    const req = result?._request
+    if (!req) return
+    let cancelled = false
+    setExplaining(true)
+    axios.post(`${API}/explain`, req)
+      .then(r => {
+        if (cancelled) return
+        setExplanation(r.data.explanation || [])
+        setShapMethod(r.data.method || '')
+      })
+      .catch(() => { if (!cancelled) setExplanation([]) })
+      .finally(() => { if (!cancelled) setExplaining(false) })
+    return () => { cancelled = true }
+  }, [result])
 
   if (!result) {
     return (
@@ -48,6 +86,11 @@ const handlePDF = async () => {
     alert('Erreur lors de la génération du PDF. Vérifiez que l\'API tourne.')
   }
 }
+
+  const maxAbs = explanation.length
+    ? Math.max(...explanation.map(x => Math.abs(x.impact)))
+    : 1
+
   return (
     <div style={{ paddingTop: 80, minHeight: '100vh', padding: '80px 24px 24px' }}>
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -110,6 +153,49 @@ const handlePDF = async () => {
             ))}
           </div>
         </div>
+
+        {/* Explication SHAP (interprétation de la prédiction) */}
+        {(explaining || explanation.length > 0) && (
+          <div className="glass-card" style={{ marginBottom: 20 }}>
+            <h3 style={{ fontSize: 15, marginBottom: 4, color: '#7F77DD' }}>
+              Explication de l'IA (SHAP)
+            </h3>
+            {explaining ? (
+              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 8 }}>
+                Calcul de l'interprétation en cours...
+              </p>
+            ) : (
+              <>
+                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginBottom: 16 }}>
+                  Contribution de chaque facteur au diagnostic « {result.disease} » — {shapMethod}
+                </p>
+                {explanation.map((item, i) => {
+                  const positive = item.impact >= 0
+                  const pct = Math.min(100, (Math.abs(item.impact) / maxAbs) * 100)
+                  return (
+                    <div key={i} style={{ marginBottom: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+                        <span>{FEATURE_LABELS[item.feature] || item.feature}</span>
+                        <span style={{ color: positive ? '#7F77DD' : '#E24B4A' }}>
+                          {positive ? '+' : ''}{item.impact}
+                        </span>
+                      </div>
+                      <div style={{ height: 6, background: 'rgba(255,255,255,0.08)', borderRadius: 3, overflow: 'hidden' }}>
+                        <div style={{
+                          height: '100%', width: `${pct}%`, borderRadius: 3,
+                          background: positive
+                            ? 'linear-gradient(90deg, #534AB7, #7F77DD)'
+                            : 'linear-gradient(90deg, #7a2f2e, #E24B4A)',
+                          transition: 'width 0.8s ease'
+                        }} />
+                      </div>
+                    </div>
+                  )
+                })}
+              </>
+            )}
+          </div>
+        )}
 
         {/* Actions */}
         <div style={{ display: 'flex', gap: 12 }}>

@@ -40,7 +40,7 @@ Les maladies dermatologiques touchent une large part de la population, alors que
 - **Authentification** par e-mail / mot de passe (JWT).
 - **Analyse par symptômes** : 14 symptômes binaires + 7 features cliniques → prédiction parmi **50 maladies**.
 - **Analyse par image** : classification CNN (ResNet18) avec **Top-3 diagnostics** et niveau de confiance.
-- **Interprétation des prédictions (SHAP)** : impact de chaque symptôme sur le diagnostic (endpoint `/explain`).
+- **Interprétation des prédictions (SHAP)** : impact de chaque symptôme sur le diagnostic (endpoint `/explain`, affiché sur la page Résultat).
 - **Recommandations personnalisées** par maladie.
 - **Historique** des prédictions de l'utilisateur et **statistiques globales**.
 - **Génération de rapport PDF** (ReportLab).

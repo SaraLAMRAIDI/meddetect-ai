@@ -117,7 +117,7 @@ export default function Analyse() {
     try {
       let result
       if (mode === 'symptoms' || mode === 'combined') {
-        const resp = await axios.post(`${API}/predict_symptoms`, {
+        const payload = {
           symptoms: selectedSymptoms,
           custom_symptom: customSymptoms.join(', ') || null,
           zone: zoneName,
@@ -128,8 +128,10 @@ export default function Analyse() {
           severity: severity,
           family_history: familyHistory,
           user_id: user?.email || 'anonymous'
-        })
-        result = resp.data
+        }
+        const resp = await axios.post(`${API}/predict_symptoms`, payload)
+        // On conserve la requête pour pouvoir demander l'explication SHAP (page Résultat)
+        result = { ...resp.data, _request: payload }
       }
 
       if (mode === 'image' && uploadedFile) {
