@@ -32,6 +32,9 @@ mlflow.db
 airflow/logs/
 airflow/*.pid
 
+# Notes personnelles (non publiées)
+FICHE_ENTRETIEN.md
+
 # VS Code
 .vscode/
 

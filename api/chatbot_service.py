@@ -18,7 +18,7 @@ class ChatbotMedical:
         """Charge les connaissances médicales depuis le dataset"""
         self.diseases = {}
         for _, row in df.iterrows():
-            maladie = row['disease']
+            maladie = row['Disease']
             self.diseases[maladie] = {
                 'symptoms': row.get('symptoms', ''),
                 'severity': row.get('severity', 'Inconnue'),
