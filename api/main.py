@@ -85,6 +85,37 @@ try:
 except Exception as e:
     print(f"CNN simulation activée : {e}")
 
+# ── Explicabilité SHAP (interprétation des prédictions) ───
+SHAP_AVAILABLE = False
+shap_explainer = None
+
+try:
+    import shap
+
+    shap_explainer = shap.TreeExplainer(model)
+    SHAP_AVAILABLE = True
+    print("SHAP TreeExplainer prêt (interprétation des prédictions).")
+except Exception as e:
+    print(f"SHAP indisponible : {e}")
+
+
+def _shap_values_for_class(shap_values, class_index, n_features):
+    """Extrait le vecteur SHAP d'une classe pour un échantillon unique.
+
+    Compatible avec les différentes versions de SHAP :
+      - liste de longueur n_classes, chaque entrée de forme (1, n_features) ;
+      - tableau (n_samples, n_features, n_classes) ;
+      - tableau (n_classes, n_samples, n_features).
+    """
+    if isinstance(shap_values, list):
+        return np.array(shap_values[class_index])[0]
+    arr = np.array(shap_values)
+    if arr.ndim == 3:
+        if arr.shape[0] == n_features:          # (n_features, n_samples, n_classes)
+            return arr[:, 0, class_index]
+        return arr[0, :, class_index]           # (n_samples, n_features, n_classes)
+    return arr[0]                                # (n_samples, n_features)
+
 # ── Recommandations ───────────────────────────────────────
 RECOMMENDATIONS = {
     "Acne": ["Nettoyage doux matin et soir", "Éviter de toucher les boutons", "Produits non comédogènes", "Dermatologue si sévère"],
@@ -321,15 +352,9 @@ def update_profile(data: dict, email: str = Depends(verify_token)):
     db.close()
     return {"message": "Profil mis à jour"}
 
-# ── Prédiction par symptômes ───────────────────────────────
-@app.post("/predict_symptoms", response_model=PredictionResponse)
-def predict_symptoms(request: SymptomsRequest):
-    gender_enc = 1 if request.gender == "Female" else 0
-    skin_enc = SKIN_MAP.get(request.skin_type, 0)
-    severity_enc = SEVERITY_MAP.get(request.severity, 1)
-    body_area_enc = BODY_MAP.get(request.zone, 0)
-    family_enc = 1 if request.family_history == "Yes" else 0
-
+# ── Construction des features symptômes (partagée) ─────────
+def build_symptom_features(request: SymptomsRequest) -> pd.DataFrame:
+    """Transforme une requête symptômes en DataFrame aligné sur le modèle."""
     row = {s: 0 for s in symptom_cols}
     for symptom in request.symptoms:
         if symptom in row:
@@ -342,16 +367,20 @@ def predict_symptoms(request: SymptomsRequest):
                 row[key] = 1
 
     row['Age'] = request.age
-    row['Gender_enc'] = gender_enc
-    row['Skin_Type_enc'] = skin_enc
-    row['Severity_enc'] = severity_enc
-    row['Body_Area_enc'] = body_area_enc
+    row['Gender_enc'] = 1 if request.gender == "Female" else 0
+    row['Skin_Type_enc'] = SKIN_MAP.get(request.skin_type, 0)
+    row['Severity_enc'] = SEVERITY_MAP.get(request.severity, 1)
+    row['Body_Area_enc'] = BODY_MAP.get(request.zone, 0)
     row['Duration_Days'] = request.duration_days
-    row['Family_History_enc'] = family_enc
+    row['Family_History_enc'] = 1 if request.family_history == "Yes" else 0
 
     row = compute_engineered_features(row, symptom_cols)
+    return pd.DataFrame([row]).reindex(columns=features_list, fill_value=0)
 
-    df_input = pd.DataFrame([row]).reindex(columns=features_list, fill_value=0)
+# ── Prédiction par symptômes ───────────────────────────────
+@app.post("/predict_symptoms", response_model=PredictionResponse)
+def predict_symptoms(request: SymptomsRequest):
+    df_input = build_symptom_features(request)
 
     proba = model.predict_proba(df_input)[0]
     classes = model.classes_
@@ -385,6 +414,54 @@ def predict_symptoms(request: SymptomsRequest):
         risk_level=risk_level,
         recommendations=recommendations,
         top3=top3
+    )
+
+class ExplainResponse(BaseModel):
+    disease: str
+    confidence: float
+    risk_level: str
+    method: str
+    explanation: List[dict]
+
+# ── Interprétation des prédictions (SHAP) ──────────────────
+@app.post("/explain", response_model=ExplainResponse)
+def explain_symptoms(request: SymptomsRequest):
+    """Prédit la maladie et explique la décision via les valeurs SHAP.
+
+    Renvoie l'impact de chaque feature (symptôme / donnée clinique) sur la
+    classe prédite, trié par importance décroissante.
+    """
+    df_input = build_symptom_features(request)
+
+    proba = model.predict_proba(df_input)[0]
+    classes = model.classes_
+    top_idx = np.argsort(proba)[::-1]
+    disease = classes[top_idx[0]]
+    confidence = float(proba[top_idx[0]])
+    risk_level = get_risk_level(confidence)
+
+    if SHAP_AVAILABLE:
+        method = "SHAP TreeExplainer"
+        class_index = int(np.where(classes == disease)[0][0])
+        sv = shap_explainer.shap_values(df_input)
+        values = _shap_values_for_class(sv, class_index, df_input.shape[1])
+        contribs = zip(df_input.columns.tolist(), values)
+    else:
+        method = "Importance globale du modèle"
+        contribs = zip(features_list, model.feature_importances_)
+
+    ranked = sorted(contribs, key=lambda x: abs(float(x[1])), reverse=True)
+    explanation = [
+        {"feature": name, "impact": round(float(value), 4)}
+        for name, value in ranked[:10]
+    ]
+
+    return ExplainResponse(
+        disease=disease,
+        confidence=round(confidence * 100, 1),
+        risk_level=risk_level,
+        method=method,
+        explanation=explanation,
     )
 
 # ── Prédiction par image ───────────────────────────────────
@@ -513,12 +590,6 @@ def get_metadata():
         "symptom_cols": symptom_cols
     }
 
-if __name__ == "__main__":
-
-    create_tables()
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
-    
 @app.post("/chatbot")
 async def chat_with_bot(request: dict):
     """
@@ -559,3 +630,8 @@ async def clear_chat_history():
     """
     chatbot_service.conversations = []
     return {"message": "Historique effacé"}
+
+if __name__ == "__main__":
+    create_tables()
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

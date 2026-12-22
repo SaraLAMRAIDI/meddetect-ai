@@ -1,0 +1,164 @@
+# ============================================================
+#  MedDetect AI — Docker Compose (7 services)
+# ============================================================
+#  mysql        : base MySQL (applicative + métadonnées Airflow)
+#  api          : backend FastAPI (Random Forest / CNN ResNet18)
+#  frontend     : interface React servie par Nginx
+#  mlflow       : serveur de suivi des expériences
+#  airflow-init : initialisation de la base Airflow + utilisateur admin
+#  webserver    : UI Airflow
+#  scheduler    : ordonnanceur du DAG « pipeline médaillon »
+#
+#  Démarrage :  docker compose up --build
+#  UI  : http://localhost:3000   (frontend)
+#        http://localhost:8000/docs (API)
+#        http://localhost:5000      (MLflow)
+#        http://localhost:8080      (Airflow — admin / admin)
+# ============================================================
+
+# ── Configuration commune à toutes les tâches Airflow ──────
+x-airflow-common: &airflow-common
+  build:
+    context: ./airflow
+    dockerfile: Dockerfile
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: mysql+pymysql://meddetect:meddetect@mysql:3306/airflow
+    AIRFLOW__CORE__FERNET_KEY: ""
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
+    # Chemins du projet vus par les tâches (montés en volume)
+    MEDDETECT_ROOT: /opt/airflow
+    MEDDETECT_NOTEBOOKS: /opt/airflow/notebooks
+    PYTHONPATH: /opt/airflow/notebooks
+    # Suivi d'expériences : les tâches journalisent vers le service mlflow
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./notebooks:/opt/airflow/notebooks
+    - ./data:/opt/airflow/data
+    - ./models:/opt/airflow/models
+  depends_on:
+    mysql:
+      condition: service_healthy
+    mlflow:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+
+  # ── 1. Base de données MySQL ─────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: meddetect-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-meddetect}
+      MYSQL_USER: ${MYSQL_USER:-meddetect}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-meddetect}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ── 2. Backend FastAPI ───────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meddetect-api
+    environment:
+      DATABASE_URL: mysql+mysqlconnector://${MYSQL_USER:-meddetect}:${MYSQL_PASSWORD:-meddetect}@mysql:3306/${MYSQL_DATABASE:-meddetect}
+      SECRET_KEY: ${SECRET_KEY:-change_me_en_production}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    ports:
+      - "8000:8000"
+    volumes:
+      # Les modèles entraînés sont partagés avec Airflow (le dossier est gitignoré)
+      - ./models:/app/models
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # Génère le modèle s'il est absent, puis démarre l'API
+    command: >
+      bash -c "if [ ! -f /app/models/disease_model.pkl ]; then
+                 echo '[API] Modèle absent -> exécution du pipeline ETL + entraînement...' &&
+                 python /app/notebooks/pipeline_etl.py &&
+                 python /app/notebooks/retrain_final.py;
+               fi;
+               cd /app/api && uvicorn main:app --host 0.0.0.0 --port 8000"
+    restart: unless-stopped
+
+  # ── 3. Frontend React (Nginx) ────────────────────────────
+  frontend:
+    build:
+      context: ./frontend/meddetect
+      dockerfile: Dockerfile
+    container_name: meddetect-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # ── 4. Serveur MLflow (suivi des expériences) ────────────
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.16.2
+    container_name: meddetect-mlflow
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    restart: unless-stopped
+
+  # ── 5. Initialisation Airflow (base + admin) ─────────────
+  airflow-init:
+    <<: *airflow-common
+    container_name: meddetect-airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username admin --password admin \
+          --firstname Admin --lastname MedDetect \
+          --role Admin --email admin@meddetect.ai || true
+    restart: "no"
+
+  # ── 6. Airflow Webserver (UI) ────────────────────────────
+  webserver:
+    <<: *airflow-common
+    container_name: meddetect-airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ── 7. Airflow Scheduler (exécution du DAG) ──────────────
+  scheduler:
+    <<: *airflow-common
+    container_name: meddetect-airflow-scheduler
+    command: scheduler
+
+volumes:
+  mysql_data:
+  mlflow_data:

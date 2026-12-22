@@ -23,6 +23,15 @@ frontend/meddetect/build/
 .env
 *.env
 
+# MLflow (artefacts & base de suivi d'expériences)
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Airflow
+airflow/logs/
+airflow/*.pid
+
 # VS Code
 .vscode/
 

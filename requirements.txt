@@ -1,6 +1,11 @@
+# ============================================================
+#  MedDetect AI — dépendances Python (backend + IA/data)
+#  Installation :  pip install -r requirements.txt
+# ============================================================
+
 # --- Backend API ---
 fastapi
-uvicorn
+uvicorn[standard]
 sqlalchemy
 mysql-connector-python
 pyjwt
@@ -13,11 +18,20 @@ numpy
 pandas
 scikit-learn
 
-# --- Génération PDF ---
+# --- Interprétabilité du modèle (SHAP) ---
+shap
+
+# --- Suivi des expériences (MLflow) ---
+mlflow
+
+# --- Génération des rapports PDF ---
 reportlab
 
-# --- CNN (analyse d'images) — optionnel, lourd ---
+# --- CNN (analyse d'images) — optionnel et lourd ---
 # Si non installés, l'API bascule automatiquement en mode simulation pour /predict_image
 torch
 torchvision
 pillow
+
+# NOTE : Apache Airflow s'installe séparément (voir docker-compose.yml).
+#        Pour un usage local : pip install "apache-airflow==2.9.3"

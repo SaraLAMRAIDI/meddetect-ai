@@ -1,0 +1,10 @@
+# Dépendances des tâches Airflow (pipeline ETL + entraînement + MLflow)
+pandas
+numpy
+scikit-learn
+joblib
+mlflow
+
+# Connexion Airflow -> MySQL (métadonnées du scheduler)
+apache-airflow-providers-mysql
+pymysql
