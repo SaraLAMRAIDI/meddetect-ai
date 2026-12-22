@@ -18,7 +18,6 @@ Projet réalisé dans le cadre de la filière **Ingénierie des Données et Inte
 - [Lancement avec Docker Compose](#-lancement-avec-docker-compose)
 - [API — Endpoints principaux](#-api--endpoints-principaux)
 - [Modèles d'IA](#-modèles-dia)
-- [Auteurs & répartition du travail](#-auteurs--répartition-du-travail)
 - [⚠️ Avertissement médical](#️-avertissement-médical)
 
 ---
@@ -277,17 +276,6 @@ docker compose up --build
 
 ---
 
-## 👥 Auteurs & répartition du travail
-
-| Membre | Domaine |
-|---|---|
-| **LAMRAIDI Sara** | Backend FastAPI (API REST, JWT) · Base de données MySQL · Chatbot médical · Pipeline ETL médaillon & préparation des données · MLOps (Airflow, MLflow, SHAP, Docker) · Rapport et présentation |
-| **EDDOUS Yasmine** | Frontend React & modèles d'IA (Random Forest, CNN ResNet18) |
-| **ISSIMOR Khaoula** | Frontend React & modèles d'IA (Random Forest, CNN ResNet18) |
-
-**Encadrement :** Prof. LAKHEL Elhassan — Département Informatique, ENSA Safi.
-
----
 
 ## ⚠️ Avertissement médical
 
